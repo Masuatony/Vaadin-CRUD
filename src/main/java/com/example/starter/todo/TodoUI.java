@@ -2,9 +2,7 @@ package com.example.starter.todo;
 
 import com.example.starter.todo.model.Todo;
 import com.example.starter.todo.repo.InMemoryDB;
-import com.example.starter.todo.services.BroadCaster;
-import com.example.starter.todo.services.ExcelGenerator;
-import com.example.starter.todo.services.PDFGeneratorService;
+import com.example.starter.todo.services.*;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.DetachEvent;
 import com.vaadin.flow.component.UI;
@@ -39,9 +37,11 @@ import java.util.List;
 @Route("t/:name")
 @RequiredArgsConstructor
 public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDynamicTitle {
-    private final InMemoryDB inMemoryDB;
+//    private final InMemoryDB inMemoryDB;
     private final ExcelGenerator excelGenerator;
     private final PDFGeneratorService pdfGeneratorService;
+//    @Qualifier("")
+    private final DbService dbService;
     String author;
 
     Grid<Todo> view;
@@ -70,7 +70,7 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 
 
         removeButton.addClickListener(e -> {
-            inMemoryDB.getTodos().removeAll(view.getSelectedItems());
+            dbService.deleteTodos(view.getSelectedItems());
             BroadCaster.broadcast("Items(s) removed by " + author.toUpperCase());
 //            refreshItems();
         });
@@ -107,6 +107,7 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
         view.addColumn(Todo::getAuthor);
         view.addColumn(Todo::getContent);
         view.addColumn(Todo::getDateTime);
+        view.addColumn(Todo::getId);
 //        view.setSizeFull();
 //        view.asMultiSelect().addValueChangeListener(e -> {});
 //        view.addSelectionListener(e -> {});
@@ -117,14 +118,14 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
         btnSelectAll.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
         btnSelectAll.setIcon(VaadinIcon.PLUS.create());
         btnSelectAll.addClickListener(e -> {
-            view.asMultiSelect().select(inMemoryDB.getTodos());
+            view.asMultiSelect().select(dbService.getAllItems());
         });
 
         Button btnDeselectSAll = new Button("Deselect All");
         btnDeselectSAll.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
         btnDeselectSAll.setIcon(VaadinIcon.MINUS.create());
         btnDeselectSAll.addClickListener(e -> {
-            view.asMultiSelect().deselect(inMemoryDB.getTodos());
+            view.asMultiSelect().deselect(dbService.getAllItems());
         });
 
         add(new HorizontalLayout(btnSelectAll, btnDeselectSAll));
@@ -179,7 +180,7 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 
 
     private void refreshItems() {
-        view.setItems(inMemoryDB.getTodos());
+        view.setItems(dbService.getAllItems());
     }
 
     private Dialog createDialog() {
@@ -208,7 +209,7 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 
         Button save = new Button("Save");
         save.addClickListener(e -> {
-            inMemoryDB.addTodos(Todo.builder()
+            dbService.addTodos(Todo.builder()
                     .title(title.getValue())
                     .content("Body from " + title.getValue())
                     .author(author)

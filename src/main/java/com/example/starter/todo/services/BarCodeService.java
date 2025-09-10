@@ -1,5 +1,7 @@
 package com.example.starter.todo.services;
 
+import com.example.starter.todo.model.Todo;
+import com.example.starter.todo.repo.TodoRepo;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.MultiFormatWriter;
 import com.google.zxing.WriterException;
@@ -9,6 +11,8 @@ import com.google.zxing.common.BitMatrix;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Base64;
+import java.util.List;
+import java.util.Set;
 
 public class BarCodeService {
     public static String generateBarcodeBase64(String text) {
@@ -27,5 +31,13 @@ public class BarCodeService {
         } catch (WriterException | IOException e) {
             throw new RuntimeException("Failed to generate barcode", e);
         }
+    }
+
+    public static interface DbServiceImp {
+        List<TodoRepo> getAllItems();
+
+        void addItems(Todo todo);
+
+        void removeItems(Set<Todo> items);
     }
 }

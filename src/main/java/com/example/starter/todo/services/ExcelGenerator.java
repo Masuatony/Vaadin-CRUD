@@ -14,7 +14,6 @@ public class ExcelGenerator {
 
         Sheet sheet = workbook.createSheet("Todo Items");
 
-// Define header style
         CellStyle headerStyle = workbook.createCellStyle();
         headerStyle.setBorderBottom(BorderStyle.THIN);
 
@@ -25,10 +24,8 @@ public class ExcelGenerator {
 
         headerStyle.setFont(headerFont);
 
-// Define headers
         String[] headers = {"Author", "Title", "Content"};
 
-// Create header row
         Row headerRow = sheet.createRow(0);
         for (int i = 0; i < headers.length; i++) {
             Cell headerCell = headerRow.createCell(i);
@@ -36,7 +33,6 @@ public class ExcelGenerator {
             headerCell.setCellStyle(headerStyle);
         }
 
-// Fill rows dynamically from Todo list
         int rowNumber = 1;
         for (Todo todo : fileName) {
             Row row = sheet.createRow(rowNumber++);
@@ -45,7 +41,6 @@ public class ExcelGenerator {
             row.createCell(2).setCellValue(todo.getContent());
         }
 
-// Auto-size all columns
         for (int i = 0; i < headers.length; i++) {
             sheet.autoSizeColumn(i);
         }

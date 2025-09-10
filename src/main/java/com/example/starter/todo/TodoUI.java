@@ -4,6 +4,7 @@ import com.example.starter.todo.model.Todo;
 import com.example.starter.todo.repo.InMemoryDB;
 import com.example.starter.todo.services.BroadCaster;
 import com.example.starter.todo.services.ExcelGenerator;
+import com.example.starter.todo.services.PDFGeneratorService;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.DetachEvent;
 import com.vaadin.flow.component.UI;
@@ -24,8 +25,6 @@ import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
-import com.vaadin.flow.server.StreamResource;
-import com.vaadin.flow.server.StreamResourceWriter;
 import com.vaadin.flow.server.streams.DownloadHandler;
 import com.vaadin.flow.server.streams.DownloadResponse;
 import com.vaadin.flow.shared.Registration;
@@ -42,6 +41,7 @@ import java.util.List;
 public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDynamicTitle {
     private final InMemoryDB inMemoryDB;
     private final ExcelGenerator excelGenerator;
+    private final PDFGeneratorService pdfGeneratorService;
     String author;
 
     Grid<Todo> view;
@@ -75,22 +75,7 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 //            refreshItems();
         });
 
-        DownloadHandler excelHandler = DownloadHandler.fromInputStream(event -> {
-            try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                excelGenerator.generateExcel(view.getSelectedItems()).write(baos);
-
-                return new DownloadResponse(
-                        new ByteArrayInputStream(baos.toByteArray()),
-                        "excel.xlsx",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        baos.size()
-                );
-            } catch (IOException e) {
-                throw new RuntimeException("Failed to generate Excel", e);
-            }
-        });
-
-        Anchor downloadExcel = new Anchor(excelHandler, "");
+        Anchor downloadExcel = getDownloadFile("excel.xlsx");
         downloadExcel.getElement().setAttribute("download", true);
 
         Button exportExcel = new Button("Export Selected to Excel");
@@ -98,7 +83,21 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 
         downloadExcel.add(exportExcel);
 
-        add(new HorizontalLayout(btnAdd, removeButton, downloadExcel));
+
+        //pdf
+
+        Anchor downloadPdf = getDownloadFile("todo-list.pdf");
+        downloadPdf.getElement().setAttribute("download", true);
+        downloadPdf.setTarget("_blank");
+
+
+        Button exportPdf = new Button("Export Selected to PDF");
+        exportPdf.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL);
+
+        downloadPdf.add(exportPdf);
+
+
+        add(new HorizontalLayout(btnAdd, removeButton, downloadExcel, downloadPdf));
 
 
         view = new Grid<>();
@@ -142,6 +141,42 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 
 
     }
+
+    private Anchor getDownloadFile(String fileType) {
+        DownloadHandler handler = DownloadHandler.fromInputStream(event -> {
+            try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+
+                String fileNameOut;
+                String contentType;
+
+                if (fileType.contains("pdf")) {
+                    pdfGeneratorService.createPdf(view.getSelectedItems()).writeTo(baos);
+
+                    fileNameOut = "todo-list.pdf";
+                    contentType = "application/pdf";
+                } else {
+                    excelGenerator.generateExcel(view.getSelectedItems()).write(baos);
+
+                    fileNameOut = "todo-list.xlsx";
+                    contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+                }
+
+                return new DownloadResponse(
+                        new ByteArrayInputStream(baos.toByteArray()),
+                        fileNameOut,
+                        contentType,
+                        baos.size()
+                );
+
+            } catch (IOException e) {
+                throw new RuntimeException("Failed to generate file: " + fileType, e);
+            }
+        });
+
+        return new Anchor(handler, "");
+    }
+
+
 
     private void refreshItems() {
         view.setItems(inMemoryDB.getTodos());

@@ -1,7 +1,8 @@
-package com.example.starter.todo.services;
+package com.example.starter.todo.services.InMemoryDB;
 
 import com.example.starter.todo.model.Todo;
 import com.example.starter.todo.repo.InMemoryDB;
+import com.example.starter.todo.services.DbService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,7 +17,7 @@ import java.util.Set;
 @Slf4j
 @RequiredArgsConstructor
 @Profile("dev")
-public class InMemoryDbService implements DbService{
+public class InMemoryDbService implements DbService {
 
     private final InMemoryDB inMemoryDB;
 

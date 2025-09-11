@@ -1,0 +1,50 @@
+    private VerticalLayout fetchFiles() {
+        getDownloadArea.removeAll();
+        VerticalLayout layout = new VerticalLayout();
+
+        fileService.listFiles().forEach(gridFSFile -> {
+            String filename = gridFSFile.getFilename();
+
+            DownloadHandler downloadHandler = DownloadHandler.fromInputStream(event -> {
+                GridFsResource resource = fileService.gridFsTemplate.getResource(gridFSFile);
+
+                String contentType;
+                try {
+                    contentType = resource.getContentType();
+                } catch (MongoGridFSException e) {
+                    contentType = null;
+                }
+
+                if (contentType == null || contentType.isBlank()) {
+                    contentType = "application/octet-stream";
+                }
+
+                return new DownloadResponse(
+                        resource.getInputStream(),
+                        filename,
+                        contentType,
+                        resource.contentLength()
+                );
+            });
+
+            Anchor downloadLink = new Anchor(downloadHandler, null);
+            Button button = new Button(filename, new Icon(VaadinIcon.DOWNLOAD_ALT));
+            button.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            button.getStyle().set("cursor", "pointer");
+
+            downloadLink.add(button);
+
+            Button delete = new Button(null, new  Icon(VaadinIcon.TRASH));
+            delete.getStyle().set("cursor", "pointer");
+            delete.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            delete.addClickListener(click -> {
+                log.info("delete clicked");
+               fileService.deleteFile(gridFSFile.getObjectId().toString());
+               BroadCaster.broadcast("File deleted!!" + gridFSFile.getFilename() + " " +author);
+            });
+
+            layout.add(new HorizontalLayout(downloadLink, delete));
+        });
+
+        return layout;
+    }

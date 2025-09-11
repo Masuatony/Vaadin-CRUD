@@ -1,8 +1,9 @@
 package com.example.starter.todo;
 
 import com.example.starter.todo.model.Todo;
-import com.example.starter.todo.repo.InMemoryDB;
 import com.example.starter.todo.services.*;
+import com.example.starter.todo.services.FileManagement.FileService;
+import com.mongodb.MongoGridFSException;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.DetachEvent;
 import com.vaadin.flow.component.UI;
@@ -14,19 +15,26 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
+import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.component.upload.Upload;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.streams.DownloadHandler;
 import com.vaadin.flow.server.streams.DownloadResponse;
+import com.vaadin.flow.server.streams.InMemoryUploadHandler;
+import com.vaadin.flow.server.streams.UploadHandler;
 import com.vaadin.flow.shared.Registration;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.mongodb.gridfs.GridFsResource;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -34,6 +42,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
 
+@Slf4j
 @Route("t/:name")
 @RequiredArgsConstructor
 public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDynamicTitle {
@@ -42,19 +51,21 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
     private final PDFGeneratorService pdfGeneratorService;
 //    @Qualifier("")
     private final DbService dbService;
+    private final FileService fileService;
     String author;
 
     Grid<Todo> view;
     Registration broadcastRegistration;
+    Div downloadArea = new Div();
+
+    private final Div getDownloadArea = new Div();
+
 
     @Override
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
         H2 h2 = new H2("todos list application "+ author.toUpperCase());
-        H2 h3 = new H2("todos list...");
-        Div div = new Div(h2);
         add(h2);
-//        add(h3);
 
         Button btnAdd = new Button("Add");
         btnAdd.addThemeVariants(ButtonVariant.LUMO_SUCCESS, ButtonVariant.LUMO_SMALL);
@@ -108,9 +119,6 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
         view.addColumn(Todo::getContent);
         view.addColumn(Todo::getDateTime);
         view.addColumn(Todo::getId);
-//        view.setSizeFull();
-//        view.asMultiSelect().addValueChangeListener(e -> {});
-//        view.addSelectionListener(e -> {});
         refreshItems();
         add(view);
 
@@ -130,6 +138,13 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 
         add(new HorizontalLayout(btnSelectAll, btnDeselectSAll));
 
+        Upload upload = fileUploader();
+        add(upload);
+
+//        add(fetchFiles(), downloadArea);
+        add( getDownloadArea );
+        refreshFiles();
+
         UI ui = attachEvent.getUI();
         broadcastRegistration = BroadCaster.register(message -> {
 //            if (ui.isAttached()) {
@@ -143,19 +158,46 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 
     }
 
+    private Upload fileUploader() {
+        InMemoryUploadHandler inMemoryHandler = UploadHandler.inMemory(
+                (metadata, data) -> {
+                    String fileName = metadata.fileName();
+                    String mimeType = metadata.contentType();
+                    long contentLength = metadata.contentLength();
+
+                    try (ByteArrayInputStream bais = new ByteArrayInputStream(data)) {
+                        fileService.storeFile(bais, fileName, contentLength, mimeType);
+                    } catch (IOException e) {
+                        throw new RuntimeException("Failed to store file", e);
+                    }
+                });
+        Upload upload = new Upload(inMemoryHandler);
+        upload.setDropAllowed(true);
+        upload.addAllFinishedListener(event -> {
+            Notification.show(
+                    "Uploaded: ",
+                    5000,
+                    Notification.Position.TOP_END
+            );
+            BroadCaster.broadcast("File uploaded!!");
+            refreshFiles();
+        });
+        return upload;
+    }
+
     private Anchor getDownloadFile(String fileType) {
         DownloadHandler handler = DownloadHandler.fromInputStream(event -> {
             try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
 
-                String fileNameOut;
-                String contentType;
+                String fileNameOut = "";
+                String contentType = "";
 
                 if (fileType.contains("pdf")) {
                     pdfGeneratorService.createPdf(view.getSelectedItems()).writeTo(baos);
 
                     fileNameOut = "todo-list.pdf";
                     contentType = "application/pdf";
-                } else {
+                } else if(fileType.contains("xlsx")){
                     excelGenerator.generateExcel(view.getSelectedItems()).write(baos);
 
                     fileNameOut = "todo-list.xlsx";
@@ -181,6 +223,9 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 
     private void refreshItems() {
         view.setItems(dbService.getAllItems());
+
+        getDownloadArea.removeAll();
+        refreshFiles();
     }
 
     private Dialog createDialog() {
@@ -217,7 +262,7 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
                     .build());
             dialog.close();
             BroadCaster.broadcast("Items(s) added by "+ author.toUpperCase());
-//            refreshItems();
+            refreshItems();
         });
 
         Button cancel = new Button("Cancel");
@@ -226,8 +271,56 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
         dialog.getFooter().add(save);
         dialog.getFooter().add(cancel);
         return dialog;
-    };
+    }
 
+
+    private void refreshFiles() {
+        getDownloadArea.removeAll();
+
+        fileService.listFiles().forEach(gridFSFile -> {
+            String filename = gridFSFile.getFilename();
+
+            DownloadHandler downloadHandler = DownloadHandler.fromInputStream(event -> {
+                GridFsResource resource = fileService.gridFsTemplate.getResource(gridFSFile);
+
+                String contentType;
+                try {
+                    contentType = resource.getContentType();
+                } catch (MongoGridFSException e) {
+                    contentType = null;
+                }
+
+                if (contentType == null || contentType.isBlank()) {
+                    contentType = "application/octet-stream";
+                }
+
+                return new DownloadResponse(
+                        resource.getInputStream(),
+                        filename,
+                        contentType,
+                        resource.contentLength()
+                );
+            });
+
+            Anchor downloadLink = new Anchor(downloadHandler, null);
+            Button downloadButton = new Button(filename, new Icon(VaadinIcon.DOWNLOAD_ALT));
+            downloadButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            downloadLink.add(downloadButton);
+
+            Button deleteButton = new Button(new Icon(VaadinIcon.TRASH));
+            deleteButton.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE);
+            deleteButton.addClickListener(click -> {
+                fileService.deleteFile(gridFSFile.getObjectId().toString());
+//                refreshFiles();
+                BroadCaster.broadcast("File deleted: " + filename +" "+author);
+            });
+
+            HorizontalLayout fileRow = new HorizontalLayout(downloadLink, deleteButton);
+            fileRow.setAlignItems(FlexComponent.Alignment.CENTER);
+
+            getDownloadArea.add(fileRow);
+        });
+    }
 
     @Override
     public void beforeEnter(BeforeEnterEvent beforeEnterEvent) {
@@ -242,8 +335,10 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
     @Override
     protected void onDetach(DetachEvent detachEvent) {
         super.onDetach(detachEvent);
-        broadcastRegistration.remove();
-        broadcastRegistration = null;
+        if (broadcastRegistration != null) {
+            broadcastRegistration.remove();
+            broadcastRegistration = null;
+        }
     }
 
 }

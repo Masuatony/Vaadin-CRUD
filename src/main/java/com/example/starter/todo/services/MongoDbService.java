@@ -26,9 +26,13 @@ public class MongoDbService implements DbService{
     @PostConstruct
     void setup() {
         log.info("================= init in mongo db ==============");
-        for (int i = 0; i < 10; i++) {
-            addTodos(Todo.builder().title("Todo number "+i).author("tony").content("Body number "+i).dateTime(LocalDateTime.now()).build());
+        if(getAllItems().isEmpty()){
+            log.info("================ db empty ======================");
+            for (int i = 0; i < 10; i++) {
+                addTodos(Todo.builder().title("Todo number "+i).author("wing").content("Body number "+i).dateTime(LocalDateTime.now()).build());
+            }
         }
+
     }
     @Override
     public List<Todo> getAllItems() {

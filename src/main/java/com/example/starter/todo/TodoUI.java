@@ -239,14 +239,12 @@ public class TodoUI extends VerticalLayout implements BeforeEnterObserver, HasDy
 
         ComboBox<String> comboBox = new ComboBox<>("Fruit");
         comboBox.setItems(List.of("Apple", "Banana", "Orange", "Pear"));
-        comboBox.setClassNameGenerator((item) -> {
-            return switch (item) {
-                case "Apple" -> "coral";
-                case "Banana" -> "gold";
-                case "Orange" -> "orange";
-                case "Pear" -> "yellowgreen";
-                default -> "";
-            };
+        comboBox.setClassNameGenerator((item) -> switch (item) {
+            case "Apple" -> "coral";
+            case "Banana" -> "gold";
+            case "Orange" -> "orange";
+            case "Pear" -> "yellowgreen";
+            default -> "";
         });
         dialogLayout.add(comboBox);
 
